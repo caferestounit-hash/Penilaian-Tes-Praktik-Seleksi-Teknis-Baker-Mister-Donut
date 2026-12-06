@@ -60,17 +60,20 @@
         .conn-btn[data-state="fail"] .conn-dot { background:#dc2626; box-shadow:0 0 0 3px rgba(220,38,38,.2); }
         .conn-btn[data-state="loading"] svg { animation:conn-spin 1s linear infinite; }
         .conn-btn[data-state="fail"] { border-color:#fca5a5; }
-        .conn-sub { font-weight:600; color:#6b7280; }
-        .conn-btn[data-state="ok"] .conn-sub { color:#15803d; }
-        .conn-btn[data-state="fail"] .conn-sub { color:#dc2626; }
+        .conn-sm { height:36px; padding:0 12px; }
         @keyframes conn-spin { to { transform:rotate(360deg); } }
         @keyframes conn-pulse { 50% { opacity:.3; } }
-        @media (max-width: 639px) { .conn-sub { display:none; } .conn-btn { padding:6px 9px; } }
         html.dark .conn-btn { background:#2a201b; border-color:#4a392f; color:#e8ddd5; }
         html.dark .conn-btn:hover { background:#33271f; border-color:#c2570c; }
-        html.dark .conn-sub { color:#b9a99d; }
-        html.dark .conn-btn[data-state="ok"] .conn-sub { color:#4ade80; }
-        html.dark .conn-btn[data-state="fail"] .conn-sub { color:#f87171; }
+
+        /* tombol keluar / ganti peran */
+        .lo-btn { display:inline-flex; align-items:center; justify-content:center; gap:6px; width:36px; height:36px; padding:0; border-radius:9999px; border:1px solid #fde08b; background:#fffbf0; color:#953a0f; font-weight:700; font-size:11px; line-height:1; cursor:pointer; white-space:nowrap; transition:background .15s, border-color .15s, color .15s; }
+        .lo-btn[hidden] { display:none; }
+        .lo-btn:hover { background:#fee2e2; border-color:#fca5a5; color:#b91c1c; }
+        .lo-btn:focus-visible { outline:2px solid #f58a0b; outline-offset:2px; }
+        .lo-btn svg { width:15px; height:15px; flex:none; }
+        html.dark .lo-btn { background:#2a201b; border-color:#4a392f; color:#e8ddd5; }
+        html.dark .lo-btn:hover { background:#4a1d1d; border-color:#b91c1c; color:#fca5a5; }
         .bg-pattern { background-image: radial-gradient(#c2570c 1px, transparent 1px); background-size: 20px 20px; }
     </style>
     <style id="ss-style">
@@ -671,8 +674,9 @@
                     <div id="etd-notification-dot" class="absolute -top-1 -right-1 w-2.5 h-2.5 bg-red-600 rounded-full hidden border-2 border-white"></div>
                 </div>
                 <span id="role-badge" class="hidden px-2 py-1 sm:px-3 sm:py-1 bg-baker-100 text-baker-800 font-black text-[10px] sm:text-xs rounded-lg uppercase tracking-wider border border-baker-200"></span>
-                <button type="button" id="auth-status-badge" class="conn-btn" data-state="loading" onclick="window.refreshConnection()" title="Menghubungkan..." aria-label="Refresh koneksi">
-                    <span class="conn-dot"></span><i data-lucide="refresh-cw"></i><span class="conn-label">Refresh</span><span class="conn-sub">Menghubungkan...</span>
+                <button type="button" id="logout-btn" class="lo-btn" hidden onclick="window.handleLogout()" title="Keluar / ganti peran" aria-label="Keluar dan ganti peran"><i data-lucide="log-out"></i></button>
+                <button type="button" id="auth-status-badge" class="conn-btn conn-sm" data-state="loading" onclick="window.refreshConnection()" title="Menghubungkan..." aria-label="Refresh koneksi">
+                    <span class="conn-dot"></span><i data-lucide="refresh-cw"></i>
                 </button>
             </div>
         </div>
@@ -948,7 +952,7 @@
                         <h3 class="text-sm font-black text-baker-900 uppercase tracking-wide">Informasi Utama</h3>
                     </div>
                     <button onclick="window.refreshConnection()" id="btnSyncMaster" type="button" class="conn-btn w-full sm:w-auto no-print readonly-hide" data-state="loading" title="Klik untuk menyegarkan koneksi dan memuat ulang data peserta" aria-label="Refresh koneksi">
-                        <span class="conn-dot"></span><i data-lucide="refresh-cw"></i><span class="conn-label">Refresh Koneksi</span><span class="conn-sub">Menghubungkan...</span>
+                        <span class="conn-dot"></span><i data-lucide="refresh-cw"></i><span class="conn-label">Refresh</span>
                     </button>
                 </div>
                 
@@ -1210,7 +1214,7 @@
             else { window.showModal('error', 'Akses Ditolak', 'Keypass yang Anda masukkan salah.'); return; }
             
             document.getElementById('dash-role-text').innerText = window.userRole;
-            const badge = document.getElementById('role-badge'); badge.innerText = window.userRole; badge.classList.remove('hidden');
+            const badge = document.getElementById('role-badge'); badge.innerText = window.userRole; badge.classList.remove('hidden'); document.getElementById('logout-btn').hidden = false;
 
             document.getElementById('card-buat').style.display = (window.userRole === 'MENTOR' || window.userRole === 'ETD') ? 'block' : 'none';
             document.getElementById('card-draft').style.display = (window.userRole === 'MENTOR' || window.userRole === 'ETD') ? 'block' : 'none';
@@ -1243,6 +1247,24 @@
             if (window.userRole === 'USER') window.startKonfirmasiListener(); else window.stopKonfirmasiListener();
             window.showView('dashboard');
         }
+
+        // keluar dari peran aktif agar mudah berganti login
+        window.handleLogout = async function() {
+            if (!window.userRole) return;
+            const inForm = window.currentView === 'form' && window.viewMode !== 'READONLY';
+            const ok = await window.askConfirm({ title: 'Apakah Anda yakin ingin keluar?', message: inForm ? 'Form yang belum disimpan sebagai draft akan hilang.' : '', okText: 'Keluar', icon: 'log-out' });
+            if (!ok) return;
+            if (window.etdUnsubscribe) { try { window.etdUnsubscribe(); } catch (e) {} window.etdUnsubscribe = null; }
+            try { window.stopUsersListener(); } catch (e) {}
+            try { window.stopKonfirmasiListener(); } catch (e) {}
+            window.userRole = null; window.allSubmittedForms = []; window.moParticipantRecords = [];
+            const rb = document.getElementById('role-badge'); rb.classList.add('hidden'); rb.innerText = '';
+            document.getElementById('logout-btn').hidden = true;
+            document.getElementById('etd-notification-bell').classList.add('hidden');
+            const kp = document.getElementById('input-keypass'); if (kp) kp.value = '';
+            window.showView('login');
+            if (window.miniToast) window.miniToast('Anda telah keluar');
+        };
 
         window.showView = function(view) {
             ['loading','login','dashboard','drafts','history','rekapan','hasil-mentor','form','trash','users','konfirmasi'].forEach(v => document.getElementById(`view-${v}`).classList.add('hidden'));
@@ -2030,7 +2052,7 @@
         };
         window.askConfirm = function(o) {
             return new Promise(res => {
-                const m = document.getElementById('confirmModal'); document.getElementById('confirmTitle').textContent = o.title || ''; document.getElementById('confirmMsg').textContent = o.message || '';
+                const m = document.getElementById('confirmModal'); document.getElementById('confirmTitle').textContent = o.title || ''; { const cm = document.getElementById('confirmMsg'); cm.textContent = o.message || ''; cm.style.display = o.message ? '' : 'none'; document.getElementById('confirmTitle').style.marginBottom = o.message ? '' : '1.25rem'; const ci = m.querySelector('.rounded-full'); if (ci) ci.innerHTML = '<i data-lucide="' + (o.icon || 'trash-2') + '" class="w-6 h-6"></i>'; }
                 const yes = document.getElementById('confirmYes'), no = document.getElementById('confirmNo'); yes.textContent = o.okText || 'Ya';
                 const done = (v) => { m.classList.add('hidden'); m.classList.remove('flex'); res(v); };
                 yes.onclick = () => done(true); no.onclick = () => done(false); m.onclick = (e) => { if (e.target === m) done(false); };
